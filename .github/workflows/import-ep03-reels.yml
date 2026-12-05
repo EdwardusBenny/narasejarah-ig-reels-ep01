@@ -1,0 +1,39 @@
+name: Import Ep 03 reel MP4s
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - EP03_SOURCE_URLS.tsv
+      - .github/workflows/import-ep03-reels.yml
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and commit Ep 03 MP4s
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p ep03
+          while IFS=$'\t' read -r slot path url size; do
+            [ -n "$url" ] || continue
+            echo "Fetching $path"
+            mkdir -p "$(dirname "$path")"
+            curl -fL --retry 5 --retry-delay 2 --max-time 180 -o "$path" "$url"
+            test -s "$path"
+            actual=$(wc -c < "$path")
+            echo "  size=$actual"
+            if [ -n "${size:-}" ]; then
+              test "$actual" -eq "$size"
+            fi
+          done < EP03_SOURCE_URLS.tsv
+          git add ep03
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Add Ep 03 Short MP4s for Buffer scheduling"
+          git push
